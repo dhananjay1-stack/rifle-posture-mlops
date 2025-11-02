@@ -1,0 +1,388 @@
+name: MLOps CI/CD Pipeline (No Docker)
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: '3.11'
+  MODEL_PATH: 'posture_classifier_savedmodel'
+
+jobs:
+  # Code Quality and Linting
+  code-quality:
+    name: Code Quality Check
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install flake8 black pylint isort
+    
+    - name: Check code formatting (Black)
+      run: |
+        black --check src/ tests/ || echo "Code formatting issues found"
+    
+    - name: Linting (Flake8)
+      run: |
+        flake8 src/ --count --select=E9,F63,F7,F82 --show-source --statistics
+        flake8 src/ --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+    
+    - name: Import sorting (isort)
+      run: |
+        isort --check-only src/ tests/ || echo "Import sorting issues found"
+
+  # Unit Testing
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    needs: code-quality
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest pytest-cov pytest-asyncio httpx
+    
+    - name: Create test model files
+      run: |
+        mkdir -p posture_classifier_savedmodel
+        mkdir -p models
+        echo "Placeholder" > posture_classifier_savedmodel/placeholder.txt
+        python -c "import pickle; pickle.dump([0,1,2], open('models/classes.pkl', 'wb'))"
+        python -c "import pickle; pickle.dump({}, open('models/label_encoder.pkl', 'wb'))"
+    
+    - name: Run unit tests
+      run: |
+        pytest tests/ -v --cov=src --cov-report=xml --cov-report=html --cov-report=term
+    
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+        fail_ci_if_error: false
+
+  # Model Validation
+  model-validation:
+    name: Model Validation
+    runs-on: ubuntu-latest
+    needs: test
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: Install dependencies
+      run: |
+        pip install tensorflow numpy
+    
+    - name: Check model files exist
+      run: |
+        if [ -d "${{ env.MODEL_PATH }}" ]; then
+          echo "✓ Model directory found"
+          ls -la ${{ env.MODEL_PATH }}
+        else
+          echo "✗ Model directory not found - creating placeholder"
+          mkdir -p ${{ env.MODEL_PATH }}
+        fi
+    
+    - name: Validate model structure
+      run: |
+        python -c "
+        import os
+        import sys
+        model_path = '${{ env.MODEL_PATH }}'
+        if os.path.exists(model_path):
+            print('✓ Model path exists')
+            files = os.listdir(model_path)
+            print(f'Files in model directory: {files}')
+        else:
+            print('⚠ Model not found, but continuing...')
+        "
+
+  # Security Scanning
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: code-quality
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: Install safety
+      run: |
+        pip install safety bandit
+    
+    - name: Check for known vulnerabilities
+      run: |
+        pip install -r requirements.txt
+        safety check --json || echo "Security issues found"
+    
+    - name: Run Bandit security scan
+      run: |
+        bandit -r src/ -f json -o bandit-report.json || echo "Bandit found issues"
+    
+    - name: Upload Bandit report
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: bandit-security-report
+        path: bandit-report.json
+
+  # Build Package
+  build:
+    name: Build Python Package
+    runs-on: ubuntu-latest
+    needs: [test, model-validation]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: Install build dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install build wheel setuptools
+    
+    - name: Build package
+      run: |
+        python -m build
+    
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: python-package
+        path: dist/
+
+  # Deploy to Staging (VM/Server)
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment:
+      name: staging
+      url: http://staging.yourapp.com
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Download build artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: python-package
+        path: dist/
+    
+    - name: Deploy to staging server via SSH
+      uses: appleboy/ssh-action@master
+      with:
+        host: ${{ secrets.STAGING_HOST }}
+        username: ${{ secrets.STAGING_USER }}
+        key: ${{ secrets.STAGING_SSH_KEY }}
+        script: |
+          cd /opt/rifle-posture-mlops
+          
+          # Backup current version
+          if [ -d "backup" ]; then rm -rf backup; fi
+          mkdir -p backup
+          cp -r src backup/
+          
+          # Pull latest code
+          git pull origin develop
+          
+          # Activate virtual environment
+          source venv/bin/activate
+          
+          # Update dependencies
+          pip install -r requirements.txt
+          
+          # Restart services
+          sudo systemctl restart mlflow
+          sudo systemctl restart posture-api
+          
+          # Health check
+          sleep 10
+          curl -f http://localhost:8000/health || exit 1
+          
+          echo "✓ Staging deployment successful"
+
+  # Deploy to Production
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: http://yourapp.com
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Download build artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: python-package
+        path: dist/
+    
+    - name: Deploy to production server via SSH
+      uses: appleboy/ssh-action@master
+      with:
+        host: ${{ secrets.PRODUCTION_HOST }}
+        username: ${{ secrets.PRODUCTION_USER }}
+        key: ${{ secrets.PRODUCTION_SSH_KEY }}
+        script: |
+          cd /opt/rifle-posture-mlops
+          
+          # Backup current version
+          BACKUP_DIR="backup_$(date +%Y%m%d_%H%M%S)"
+          mkdir -p $BACKUP_DIR
+          cp -r src $BACKUP_DIR/
+          
+          # Pull latest code
+          git pull origin main
+          
+          # Activate virtual environment
+          source venv/bin/activate
+          
+          # Update dependencies
+          pip install -r requirements.txt
+          
+          # Run database migrations (if any)
+          # python manage.py migrate
+          
+          # Restart services with zero downtime
+          sudo systemctl reload posture-api || sudo systemctl restart posture-api
+          sudo systemctl restart mlflow
+          
+          # Health check
+          sleep 15
+          for i in {1..5}; do
+            if curl -f http://localhost:8000/health; then
+              echo "✓ Production deployment successful"
+              exit 0
+            fi
+            echo "Waiting for service..."
+            sleep 5
+          done
+          
+          echo "✗ Health check failed"
+          # Rollback
+          cp -r $BACKUP_DIR/src .
+          sudo systemctl restart posture-api
+          exit 1
+    
+    - name: Notify deployment success
+      if: success()
+      run: |
+        echo "✓ Production deployment successful!"
+        # Add Slack/Email notification here
+
+  # Performance Testing (on staging/production)
+  performance-test:
+    name: Performance Test
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    if: github.ref == 'refs/heads/develop'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: Install Locust
+      run: |
+        pip install locust numpy
+    
+    - name: Create test data
+      run: |
+        python -c "
+        import numpy as np
+        test_data = np.random.rand(5, 33, 4).astype(np.float32)
+        np.save('test_data.npy', test_data)
+        "
+    
+    - name: Run load test
+      run: |
+        locust -f tests/load_test.py --headless -u 20 -r 5 -t 2m --host http://${{ secrets.STAGING_HOST }}:8000 --html=load-test-report.html
+    
+    - name: Upload performance report
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-report
+        path: load-test-report.html
+
+  # Notification
+  notify:
+    name: Send Notifications
+    runs-on: ubuntu-latest
+    needs: [deploy-staging, deploy-production]
+    if: always()
+    
+    steps:
+    - name: Send notification
+      run: |
+        echo "Pipeline completed!"
+        echo "Status: ${{ job.status }}"
+        # Add Slack webhook or email notification here

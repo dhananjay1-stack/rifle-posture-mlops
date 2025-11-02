@@ -1,0 +1,17 @@
+[Unit]
+Description=Rifle Posture Classification API
+After=network.target mlflow.service
+
+[Service]
+Type=simple
+User=mlops
+WorkingDirectory=/opt/rifle-posture-mlops
+Environment="PATH=/opt/rifle-posture-mlops/venv/bin"
+Environment="PYTHONPATH=/opt/rifle-posture-mlops"
+Environment="MLFLOW_TRACKING_URI=http://localhost:5000"
+ExecStart=/opt/rifle-posture-mlops/venv/bin/uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers 4
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

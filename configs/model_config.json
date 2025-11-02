@@ -1,0 +1,21 @@
+{
+    "base_dir": "C:\\Users\\DELL\\Python310\\Shooting_Posture_Dataset\\Posture_dataset\\valid_images",
+    "batch_size": 32,
+    "epochs": 100,
+    "learning_rate": 0.001,
+    "sequence_length": 5,
+    "num_keypoints": 33,
+    "keypoint_dims": 4,
+    "image_size": [
+        640,
+        640
+    ],
+    "output_dir": "model_outp",
+    "model_name": "posture_correction_model",
+    "use_class_weights": true,
+    "data_augmentation": true,
+    "validation_split": 0.2,
+    "dropout_rate": 0.5,
+    "angle_measurements": true,
+    "min_visibility": 0.6
+}

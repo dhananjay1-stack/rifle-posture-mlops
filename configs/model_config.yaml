@@ -1,0 +1,56 @@
+# Model Configuration
+model_name: rifle-posture-classifier
+model_version: "1.0"
+model_type: tensorflow  # or tensorflow, pytorch
+
+# MLflow Configuration
+mlflow_uri: http://localhost:5000
+experiment_name: rifle-posture-experiments
+
+# Model Parameters
+input_shape: [224, 224, 3]
+classes:
+  - good
+  - bad
+  - relaxed
+num_classes: 3
+
+# Training Configuration
+batch_size: 32
+epochs: 50
+learning_rate: 0.001
+validation_split: 0.2
+
+# Retraining Configuration
+improvement_threshold: 0.02  # Minimum improvement to promote new model
+retraining_schedule: "0 2 * * 0"  # Cron: Every Sunday at 2 AM
+min_samples_for_retrain: 1000
+
+# Monitoring Configuration
+drift_detection:
+  enabled: true
+  window_size: 1000
+  drift_threshold: 0.05
+  check_frequency: 100  # Check every N predictions
+
+metrics_retention_days: 90
+
+# API Configuration
+api:
+  host: 0.0.0.0
+  port: 8000
+  workers: 4
+  max_upload_size: 10485760  # 10 MB
+  timeout: 30
+
+# Alerting Configuration
+alerts:
+  enabled: true
+  channels:
+    - slack
+    - email
+  thresholds:
+    accuracy_drop: 0.05
+    drift_score: 0.2
+    error_rate: 0.1
+    latency_p95: 2.0  # seconds

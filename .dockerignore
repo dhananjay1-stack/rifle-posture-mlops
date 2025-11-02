@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Documentation
+*.md
+docs/
+
+# Notebooks
+notebooks/
+*.ipynb
+
+# Data (exclude large files)
+data/
+*.csv
+*.zip
+*.tar.gz
+
+# MLflow artifacts (already in volume)
+mlruns/
+mlflow_data/
+
+# Logs
+logs/
+*.log
+
+# Docker
+docker/mlflow-data/
+docker/prometheus-data/
+docker/grafana-data/
+docker/postgres-data/
+
+# Temporary files
+temp/
+tmp/
+*.tmp

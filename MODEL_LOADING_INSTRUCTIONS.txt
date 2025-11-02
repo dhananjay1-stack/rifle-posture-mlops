@@ -1,0 +1,28 @@
+
+# Model Loading Instructions
+
+Your model was saved in TensorFlow SavedModel format (pre-TF 2.5).
+
+## To load in your API:
+
+```python
+import tensorflow as tf
+
+# Load the SavedModel
+model = tf.saved_model.load('path/to/savedmodel')
+
+# Get the inference function
+infer = model.signatures['serving_default']
+
+# Make predictions
+predictions = infer(input_tensor)
+```
+
+## Model Info:
+- Run ID: 7718f59f3bb64db08a22a27a16663340
+- Format: TensorFlow SavedModel (pre-2.5)
+- Input Shape: (None, 5, 33, 4)
+- Output Shape: (None, 3)
+- Classes: good, bad, relaxed
+
+## Registered: 2025-10-25T17:17:34.587102
